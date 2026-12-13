@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Intus</title>
+<style>
+  body { background:#000; color:#fff; font-family:"Courier New",monospace;
+         margin:0; padding:2rem 1rem; line-height:1.6; }
+  main { max-width:44rem; margin:0 auto; }
+  h1 { font-size:1.4rem; font-weight:normal; letter-spacing:.35em; }
+  .drop { border:1px solid #555; padding:2rem 1rem; text-align:center;
+          cursor:pointer; color:#bbb; }
+  .drop.over { border-color:#fff; color:#fff; }
+  input[type=file] { display:none; }
+  pre { white-space:pre-wrap; font-family:inherit; margin-top:2rem; }
+  .small { color:#888; font-size:.85rem; margin-top:3rem; }
+  a { color:#fff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>INTUS</h1>
+  <label class="drop" id="drop">
+    drop decoy.png here, or click to choose it
+    <input type="file" id="file" accept="image/png">
+  </label>
+  <pre id="out"></pre>
+  <p class="small">Nothing leaves your browser. The message is read
+  from the least significant bits of the image, here, on this page.
+  Prefer Haskell? <a href="https://github.com/359haskelljunkie/intus-tool">Intus.hs</a></p>
+</main>
+<script>
+"use strict";
+
+// Read the LSB of every R, G, B channel (alpha skipped), pack
+// bits into bytes, and stop at the ---END--- marker.
+function extractFromRGBA(data) {
+  var bytes = [];
+  var current = 0, bits = 0;
+  for (var i = 0; i < data.length; i++) {
+    if (i % 4 === 3) continue; // alpha
+    current = (current << 1) | (data[i] & 1);
+    bits++;
+    if (bits === 8) {
+      bytes.push(current);
+      current = 0; bits = 0;
+      if (bytes.length > 7) {
+        var tail = bytes.slice(-9);
+        var end = "---END---";
+        var match = true;
+        for (var j = 0; j < 9; j++) {
+          if (tail[j] !== end.charCodeAt(j)) { match = false; break; }
+        }
+        if (match) break;
+      }
+      if (bytes.length > 65536) break;
+    }
+  }
+  var text = new TextDecoder("utf-8").decode(new Uint8Array(bytes));
+  if (text.indexOf("INTUS1\n") !== 0) return "Nothing hidden here.\n";
+  return text.slice(7).replace(/---END---[\s\S]*$/, "");
+}
+
+function handleFile(file) {
+  var out = document.getElementById("out");
+  var url = URL.createObjectURL(file);
+  var img = new Image();
+  img.onload = function () {
+    var canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    var ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    URL.revokeObjectURL(url);
+    try {
+      var data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      out.textContent = extractFromRGBA(data);
+    } catch (e) {
+      out.textContent = "Could not read this image.";
+    }
+  };
+  img.onerror = function () { out.textContent = "Could not read this image."; };
+  img.src = url;
+}
+
+var drop = document.getElementById("drop");
+var input = document.getElementById("file");
+input.addEventListener("change", function () {
+  if (input.files.length) handleFile(input.files[0]);
+});
+["dragenter", "dragover"].forEach(function (name) {
+  drop.addEventListener(name, function (e) {
+    e.preventDefault(); drop.classList.add("over");
+  });
+});
+["dragleave", "drop"].forEach(function (name) {
+  drop.addEventListener(name, function (e) {
+    e.preventDefault(); drop.classList.remove("over");
+  });
+});
+drop.addEventListener("drop", function (e) {
+  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+});
+</script>
+</body>
+</html>
